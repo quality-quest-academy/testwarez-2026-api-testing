@@ -1,4 +1,5 @@
 import { expect } from 'vitest';
+import { rm } from 'node:fs/promises';
 import type { Order } from '../../apps/orders-api/src/database.js';
 import { it } from './fixtures/databases.js';
 
@@ -16,6 +17,25 @@ it('stores the successful fingerprint with its order snapshot', ({ databases }) 
 
   expect(database.findSuccessfulRequest('checkout-0001')).toEqual({ fingerprint: 'fingerprint-1', order });
   expect(database.findOrder(order.id)).toEqual(order);
+});
+
+it('preserves history and keys on ordinary reopen but starts empty after its own file is lost', async ({ databases }) => {
+  const filename = await databases.filename('testwarez-orders-ephemeral-');
+  const first = databases.openOrders(filename);
+  first.insertOrder(order, 'checkout-0001', 'fingerprint-1');
+  first.close();
+  const reopened = databases.openOrders(filename);
+  expect(reopened.findSuccessfulRequest('checkout-0001')).toEqual({ fingerprint: 'fingerprint-1', order });
+  expect(reopened.findOrder(order.id)).toEqual(order);
+  reopened.close();
+
+  // Only this test's private file; never developer/Compose/hosted data.
+  await rm(filename);
+  const reset = databases.openOrders(filename);
+  expect(reset.findOrder(order.id)).toBeUndefined();
+  expect(reset.findSuccessfulRequest('checkout-0001')).toBeUndefined();
+  reset.insertOrder({ ...order, id: 'order-after-reset' }, 'checkout-0001', 'fingerprint-1');
+  expect(reset.findSuccessfulRequest('checkout-0001')?.order.id).toBe('order-after-reset');
 });
 
 it('rolls back the order when writing the successful-key record fails, then permits retry', ({ databases }) => {

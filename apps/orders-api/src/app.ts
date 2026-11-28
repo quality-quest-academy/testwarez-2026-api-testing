@@ -1,4 +1,5 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
+import cors from '@fastify/cors';
 import { randomUUID } from 'node:crypto';
 import { calculateOrder, type CreateOrderItem } from './checkout.js';
 import { openOrdersDatabase, type OrdersDatabase, type Order } from './database.js';
@@ -10,13 +11,20 @@ export type OrdersAppOptions = FastifyServerOptions & {
   database?: OrdersDatabase;
   products?: ProductsClientOptions;
   nbp?: NbpClientOptions;
+  frontendOrigin?: string;
 };
 
 const identifierSchema = { type: 'string', minLength: 1 } as const;
 const moneySchema = { type: 'string', pattern: '^(0|[1-9][0-9]*)\\.[0-9]{2}$' } as const;
 
-export function buildApp({ database = openOrdersDatabase(':memory:'), products, nbp, ...options }: OrdersAppOptions = {}) {
+export function buildApp({ database = openOrdersDatabase(':memory:'), products, nbp, frontendOrigin, ...options }: OrdersAppOptions = {}) {
   const app = Fastify({ ...options, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
+  if (frontendOrigin) app.register(cors, {
+    origin: [frontendOrigin],
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Idempotency-Key'],
+    exposedHeaders: ['Location'],
+  });
   const productsClient = new ProductsClient(products);
   const nbpClient = new NbpClient(nbp);
 

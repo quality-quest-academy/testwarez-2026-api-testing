@@ -23,6 +23,9 @@ These are current decisions, not an implementation changelog.
 | Bruno for exploration | Versioned, readable requests with light checks; not a replacement for the automated regression strategy |
 | GitHub Actions and disposable Compose stacks | Test container wiring without hosted previews, Testcontainers or Kubernetes |
 | Zero blanket retries | Failures remain visible; isolation and bounded readiness address causes rather than conceal symptoms |
+| Disposable Render hosting (KAN-21) | Owner-approved extension: separate Hobby project, static frontend and two Free APIs with independent ephemeral SQLite; shared workspace quotas remain a risk to other apps |
+| Explicit public API URLs and exact-origin `@fastify/cors` | Static CDN hosting has no Vite proxy; allow JSON/Idempotency-Key preflight without browser secrets or credentialed CORS |
+| Mutation opt-in and bounded readiness | PATCH is off by default/production; local fixtures opt in. Only readiness GETs repeat, never checkout POSTs; reset loss limits idempotency |
 
 ### Contract details worth preserving
 

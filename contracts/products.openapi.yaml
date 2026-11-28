@@ -140,7 +140,8 @@ paths:
       operationId: updateOffer
       summary: Update offer price or stock for the local demo
       description: >-
-        Demo administration only: disable or protect outside local/test use.
+        Demo administration only: disabled by default and on the public hosted
+        demo (404). Local/test fixtures explicitly enable this operation.
         At least one of price or stock is required. Increment version once
         on a real price/stock change; a no-op preserves the version.
       tags: [Catalog]

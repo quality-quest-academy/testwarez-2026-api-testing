@@ -52,7 +52,9 @@ paths:
         of items in the array is significant. Request validation precedes replay.
         Failed requests retain no successful-key record. No stock reservation,
         stock decrement, in-flight duplicate protocol or high-concurrency
-        idempotency guarantees are demonstrated.
+        idempotency guarantees are demonstrated. Hosted demo storage is ephemeral:
+        loss of the Orders database also loses orders and successful keys, so
+        replay protection does not survive a reset.
       tags: [Orders]
       parameters:
         - name: Idempotency-Key

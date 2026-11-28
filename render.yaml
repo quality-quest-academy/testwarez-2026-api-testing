@@ -1,0 +1,102 @@
+# Owner-approved disposable demo. Review billing/domain allowances before apply.
+# Create this Blueprint with autoSync=false; deploy only verified green main SHAs.
+previews:
+  generation: off
+projects:
+  - name: TestWarez
+    environments:
+      - name: Demo
+        services:
+          - type: web
+            name: testwarez2026-products
+            runtime: docker
+            plan: free
+            region: frankfurt
+            branch: main
+            autoDeployTrigger: off
+            dockerfilePath: ./Dockerfile
+            dockerContext: .
+            healthCheckPath: /health
+            envVars:
+              - key: SERVICE
+                value: products-api
+              - key: NODE_ENV
+                value: production
+              - key: PRODUCTS_DATABASE_PATH
+                value: /tmp/products.db
+              - key: ENABLE_DEMO_MUTATIONS
+                value: 'false'
+              - key: FRONTEND_ORIGIN
+                value: https://testwarez2026.qualityquest.academy
+              # Alias the assigned external URL, never the private network host.
+              - key: PUBLIC_URL
+                fromService:
+                  name: testwarez2026-products
+                  type: web
+                  envVarKey: RENDER_EXTERNAL_URL
+          - type: web
+            name: testwarez2026-orders
+            runtime: docker
+            plan: free
+            region: frankfurt
+            branch: main
+            autoDeployTrigger: off
+            dockerfilePath: ./Dockerfile
+            dockerContext: .
+            healthCheckPath: /health
+            envVars:
+              - key: SERVICE
+                value: orders-api
+              - key: NODE_ENV
+                value: production
+              - key: ORDERS_DATABASE_PATH
+                value: /tmp/orders.db
+              - key: FRONTEND_ORIGIN
+                value: https://testwarez2026.qualityquest.academy
+              - key: PRODUCTS_BASE_URL
+                fromService:
+                  name: testwarez2026-products
+                  type: web
+                  envVarKey: PUBLIC_URL
+              - key: NBP_BASE_URL
+                value: https://api.nbp.pl
+              - key: PUBLIC_URL
+                fromService:
+                  name: testwarez2026-orders
+                  type: web
+                  envVarKey: RENDER_EXTERNAL_URL
+          - type: web
+            name: testwarez2026-frontend
+            runtime: static
+            branch: main
+            autoDeployTrigger: off
+            buildCommand: npm ci --include=dev && npm run build:frontend
+            staticPublishPath: apps/frontend/dist
+            domains:
+              - testwarez2026.qualityquest.academy
+            headers:
+              - path: /*
+                name: X-Content-Type-Options
+                value: nosniff
+              - path: /*
+                name: Referrer-Policy
+                value: no-referrer
+            envVars:
+              - key: NODE_VERSION
+                value: 24.11.1
+              - key: NPM_VERSION
+                value: 11.6.2
+              - key: FRONTEND_HOSTED_DEMO
+                value: 'true'
+              - key: FRONTEND_PUBLIC_PRODUCTS_URL
+                fromService:
+                  name: testwarez2026-products
+                  type: web
+                  envVarKey: PUBLIC_URL
+              - key: FRONTEND_PUBLIC_ORDERS_URL
+                fromService:
+                  name: testwarez2026-orders
+                  type: web
+                  envVarKey: PUBLIC_URL
+              - key: FRONTEND_FX_URL
+                value: https://api.nbp.pl/api/exchangerates/rates/a/eur/

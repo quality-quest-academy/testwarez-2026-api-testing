@@ -10,7 +10,7 @@ import { listen, ownDatabase, withResources } from '../helpers/resources.js';
 export const test = base.extend<{ apis: { products: string; orders: string } }>({
   apis: async ({}, use) => withResources(async (resources) => {
     const productsDatabase = ownDatabase(resources, openProductsDatabase(':memory:'));
-    const products = await listen(resources, buildProducts({ database: productsDatabase }), 'Products contract API');
+    const products = await listen(resources, buildProducts({ database: productsDatabase, demoMutations: true }), 'Products contract API');
     const nbp = await listen(resources, buildNbpMock(), 'Contract NBP mock');
     const database = ownDatabase(resources, openOrdersDatabase(':memory:'));
     const orders = await listen(resources, buildOrders({ database, products: { baseUrl: products }, nbp: { baseUrl: nbp } }), 'Orders contract API');

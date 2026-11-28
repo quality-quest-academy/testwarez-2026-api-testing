@@ -11,6 +11,7 @@ const app = buildApp({
   database: openOrdersDatabase(databasePath),
   products: { baseUrl: process.env.PRODUCTS_BASE_URL ?? 'http://localhost:3001' },
   nbp: { baseUrl: process.env.NBP_BASE_URL ?? 'https://api.nbp.pl' },
+  ...(process.env.FRONTEND_ORIGIN ? { frontendOrigin: process.env.FRONTEND_ORIGIN } : {}),
 });
 
 async function shutdown() {

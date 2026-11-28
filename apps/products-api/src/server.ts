@@ -7,7 +7,11 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 
 const databasePath = process.env.PRODUCTS_DATABASE_PATH ?? '/data/products.db';
-const app = buildApp({ database: openProductsDatabase(databasePath) });
+const app = buildApp({
+  database: openProductsDatabase(databasePath),
+  ...(process.env.FRONTEND_ORIGIN ? { frontendOrigin: process.env.FRONTEND_ORIGIN } : {}),
+  demoMutations: process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_MUTATIONS === 'true',
+});
 
 async function shutdown() {
   await app.close();

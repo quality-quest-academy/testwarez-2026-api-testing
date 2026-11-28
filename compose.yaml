@@ -6,6 +6,7 @@ services:
         SERVICE: products-api
     environment:
       PRODUCTS_DATABASE_PATH: /data/products.db
+      ENABLE_DEMO_MUTATIONS: 'true'
     ports:
       - '127.0.0.1:3001:3001'
     volumes:

@@ -4,6 +4,7 @@ import {
   indicativeTotal, removeItem, restoreCart, subtotal,
   type CartState, type Product,
 } from './cart.js';
+import { waitForApis, type ApiName, type Readiness } from './readiness.js';
 
 type Order = {
   id: string; status: string; subtotalEUR: string; total: string;
@@ -12,6 +13,10 @@ type Order = {
 };
 const root = document.querySelector<HTMLDivElement>('#app')!;
 const storageKey = 'testwarez-cart-v1';
+const apiUrls = { products: import.meta.env.VITE_PRODUCTS_URL, orders: import.meta.env.VITE_ORDERS_URL };
+const hostedDemo = import.meta.env.VITE_HOSTED_DEMO;
+let readiness: Readiness = { products: 'waiting', orders: 'waiting' };
+let retryAcknowledged = false;
 let storageAvailable = true;
 let cart = emptyCart();
 try { cart = restoreCart(sessionStorage.getItem(storageKey)); } catch { storageAvailable = false; }
@@ -27,6 +32,7 @@ const escape = (value: string | number) => String(value).replace(/[&<>"']/g, (ch
 })[char]!);
 const disabled = (condition: boolean) => condition ? 'disabled' : '';
 const offers = () => products.flatMap((product) => product.offers);
+const apisReady = () => readiness.products === 'ready' && readiness.orders === 'ready';
 
 function save(next: CartState) {
   cart = next;
@@ -39,7 +45,15 @@ function render() {
     <header><p class="eyebrow">TestWarez 2026 / API testing lab</p><h1>Small cart. Real boundaries.</h1>
       <p>Choose a supplier offer. Orders checks availability and calculates the final price.</p></header>
     <main>
+      ${hostedDemo ? `<aside class="notice"><strong>Demo data may reset</strong>
+        <p>Each API can lose its own data on sleep, restart or redeploy. Catalog changes may reset independently of orders.
+        Orders may lose order history and successful idempotency keys. Retrying after a reset can create another order.</p></aside>` : ''}
       <p role="status">${escape(message)}</p>
+      <section aria-label="Service readiness" class="readiness" aria-live="polite">
+        <p>Products API: ${escape(readiness.products)} · Orders API: ${escape(readiness.orders)}</p>
+        ${!apisReady() ? '<p>Free services may take about a minute to wake. We wait up to two minutes; checkout remains disabled.</p>' : ''}
+        <button data-action="refresh" ${disabled(busy)}>Retry service readiness</button>
+      </section>
       ${!storageAvailable ? '<p role="alert">Session storage is unavailable. Do not reload during an uncertain checkout; retry in this tab.</p>' : ''}
       <div class="layout">
         <section aria-labelledby="catalog-title"><div class="section-heading"><h2 id="catalog-title">Catalog</h2>
@@ -72,7 +86,9 @@ function render() {
           <small>${escape(fxMessage)}. Not a final quote; Orders obtains its own rate.</small>
           ${cart.review ? `<div class="notice"><p>Offers need review. Adjust quantities or remove unavailable items, then explicitly accept current offers. No order is retried automatically.</p>
             <button data-action="accept" ${disabled(busy || !catalogReady || !canAccept(cart, offers()))}>Accept current offers</button></div>` : ''}
-          <button class="primary" data-action="checkout" ${disabled(busy || cart.review || cart.items.length === 0)}>${cart.attempt ? 'Retry same checkout' : 'Place order'}</button>
+          ${hostedDemo && cart.attempt ? `<label class="notice"><input type="checkbox" data-action="acknowledge-retry" ${retryAcknowledged ? 'checked' : ''} ${disabled(busy)} />
+            I understand that retrying after an Orders reset can create another order.</label>` : ''}
+          <button class="primary" data-action="checkout" ${disabled(busy || !apisReady() || cart.review || cart.items.length === 0 || hostedDemo && cart.attempt !== null && !retryAcknowledged)}>${cart.attempt ? 'Retry same checkout' : 'Place order'}</button>
         </section>
       </div>
       ${order ? `<section aria-labelledby="confirmation-title" class="confirmation"><h2 id="confirmation-title">Order confirmed</h2>
@@ -80,23 +96,39 @@ function render() {
         <ul>${order.items.map((item) => `<li>${escape(item.productName)} × ${escape(item.quantity)} · ${escape(item.lineTotal)} EUR</li>`).join('')}</ul>
         <p>Final total from Orders: <strong>${escape(order.total)} PLN</strong></p>
         <p>Subtotal ${escape(order.subtotalEUR)} EUR · NBP ${escape(order.exchangeRate)} (${escape(order.exchangeRateDate)})</p></section>` : ''}
-    </main><footer>Educational local demo · No payment or stock reservation</footer>`;
+    </main><footer>Educational ${hostedDemo ? 'disposable hosted' : 'local'} demo · No payment or stock reservation</footer>`;
 }
 
 async function loadCatalog() {
   catalogReady = false;
-  const response = await fetch('/api/products/products', { signal: AbortSignal.timeout(5000) });
+  const response = await fetch(`${apiUrls.products}/products`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error('Catalog could not be loaded. Use Refresh catalog to retry.');
   products = await response.json() as Product[];
   catalogReady = true;
 }
 
 async function refreshCatalog() {
+  if (busy) return;
   busy = true;
+  message = 'Checking APIs; sleeping services may take about a minute to wake…';
   render();
-  try { await loadCatalog(); }
+  try {
+    await ensureServices();
+    if (readiness.products === 'ready') await loadCatalog();
+    message = apisReady() ? (cart.attempt ? 'APIs ready. A previous checkout may have succeeded; its original key and payload are retained. Retry explicitly before editing.' : 'APIs ready. Choose offers to begin.')
+      : 'An API is unavailable after bounded waiting. Use Retry service readiness. Check service status or try again later; no order was submitted by this readiness check.';
+  }
   catch { message = 'Catalog could not be loaded. Use Refresh catalog to retry.'; }
   finally { busy = false; render(); }
+}
+
+async function ensureServices() {
+  return waitForApis(async (api: ApiName, signal) => {
+    const response = await fetch(`${apiUrls[api]}/health`, {
+      cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    });
+    return response.ok && (await response.json()).status === 'ok';
+  }, (state) => { readiness = state; render(); });
 }
 
 async function loadRate() {
@@ -115,14 +147,22 @@ async function loadRate() {
 }
 
 async function checkout() {
-  if (busy || cart.review || cart.items.length === 0) return;
-  save(beginCheckout(cart, crypto.randomUUID()));
-  const attempt = cart.attempt!;
+  if (busy || !apisReady() || cart.review || cart.items.length === 0 || hostedDemo && cart.attempt && !retryAcknowledged) return;
   busy = true;
-  message = 'Submitting checkout…';
+  message = 'Checking APIs before submitting; no order has been sent by this click…';
   render();
   try {
-    const response = await fetch('/api/orders/orders', {
+    await ensureServices();
+    if (!apisReady()) {
+      message = 'An API is unavailable. Use Retry service readiness, then explicitly submit again. No order was submitted by this click.';
+      return;
+    }
+    save(beginCheckout(cart, crypto.randomUUID()));
+    const attempt = cart.attempt!;
+    retryAcknowledged = false;
+    message = 'Submitting checkout…';
+    render();
+    const response = await fetch(`${apiUrls.orders}/orders`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
       body: JSON.stringify({ items: attempt.items }), signal: AbortSignal.timeout(10000),
     });
@@ -172,6 +212,11 @@ root.addEventListener('click', (event) => {
 });
 root.addEventListener('change', (event) => {
   const input = event.target as HTMLInputElement;
+  if (input.matches('input[data-action="acknowledge-retry"]')) {
+    retryAcknowledged = input.checked;
+    render();
+    return;
+  }
   if (input.matches('input[data-id]')) {
     save(changeQuantity(cart, input.dataset.id!, input.valueAsNumber));
     render();

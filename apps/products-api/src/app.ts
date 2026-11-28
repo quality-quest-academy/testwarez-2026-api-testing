@@ -1,13 +1,24 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
+import cors from '@fastify/cors';
 import { openProductsDatabase, type ProductsDatabase } from './database.js';
 
-export type ProductsAppOptions = FastifyServerOptions & { database?: ProductsDatabase };
+export type ProductsAppOptions = FastifyServerOptions & {
+  database?: ProductsDatabase;
+  frontendOrigin?: string;
+  demoMutations?: boolean;
+};
 
 const identifierSchema = { type: 'string', minLength: 1 } as const;
 const moneySchema = { type: 'string', pattern: '^(0|[1-9][0-9]*)\\.[0-9]{2}$' } as const;
 
-export function buildApp({ database = openProductsDatabase(':memory:'), ...options }: ProductsAppOptions = {}) {
+export function buildApp({ database = openProductsDatabase(':memory:'), frontendOrigin, demoMutations = false, ...options }: ProductsAppOptions = {}) {
   const app = Fastify({ ...options, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
+  if (frontendOrigin) app.register(cors, {
+    origin: [frontendOrigin],
+    methods: demoMutations ? ['GET', 'POST', 'PATCH'] : ['GET', 'POST'],
+    allowedHeaders: ['Content-Type'],
+  });
+  app.setNotFoundHandler((_request, reply) => reply.status(404).send({ code: 'NOT_FOUND', message: 'Route not found' }));
 
   app.setErrorHandler((error, _request, reply) => {
     if (typeof error === 'object' && error !== null &&
@@ -47,7 +58,7 @@ export function buildApp({ database = openProductsDatabase(':memory:'), ...optio
       : offers;
   });
 
-  app.patch<{ Params: { offerId: string }; Body: { price?: string; stock?: number } }>('/offers/:offerId', {
+  if (demoMutations) app.patch<{ Params: { offerId: string }; Body: { price?: string; stock?: number } }>('/offers/:offerId', {
     schema: {
       params: { type: 'object', required: ['offerId'], additionalProperties: false, properties: { offerId: identifierSchema } },
       body: {

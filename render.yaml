@@ -28,12 +28,6 @@ projects:
                 value: 'false'
               - key: FRONTEND_ORIGIN
                 value: https://testwarez2026.qualityquest.academy
-              # Alias the assigned external URL, never the private network host.
-              - key: PUBLIC_URL
-                fromService:
-                  name: testwarez2026-products
-                  type: web
-                  envVarKey: RENDER_EXTERNAL_URL
           - type: web
             name: testwarez2026-orders
             runtime: docker
@@ -57,14 +51,9 @@ projects:
                 fromService:
                   name: testwarez2026-products
                   type: web
-                  envVarKey: PUBLIC_URL
+                  envVarKey: RENDER_EXTERNAL_URL
               - key: NBP_BASE_URL
                 value: https://api.nbp.pl
-              - key: PUBLIC_URL
-                fromService:
-                  name: testwarez2026-orders
-                  type: web
-                  envVarKey: RENDER_EXTERNAL_URL
           - type: web
             name: testwarez2026-frontend
             runtime: static
@@ -92,11 +81,11 @@ projects:
                 fromService:
                   name: testwarez2026-products
                   type: web
-                  envVarKey: PUBLIC_URL
+                  envVarKey: RENDER_EXTERNAL_URL
               - key: FRONTEND_PUBLIC_ORDERS_URL
                 fromService:
                   name: testwarez2026-orders
                   type: web
-                  envVarKey: PUBLIC_URL
+                  envVarKey: RENDER_EXTERNAL_URL
               - key: FRONTEND_FX_URL
                 value: https://api.nbp.pl/api/exchangerates/rates/a/eur/

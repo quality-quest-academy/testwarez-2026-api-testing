@@ -29,7 +29,12 @@ it('keeps the hosted demo scoped to three new, explicitly free resources', () =>
       expect(service.dockerfilePath).toBe('./Dockerfile');
     }
     for (const variable of service.envVars) {
-      if (variable.fromService) expect(variable.fromService).not.toHaveProperty('property'); // No private host/hostport.
+      if (variable.fromService) {
+        expect(variable.fromService).not.toHaveProperty('property'); // No private host/hostport.
+        // Render's planner rejects references to variables that are themselves
+        // references. Use the provider's external URL directly, without aliases.
+        expect(variable.fromService.envVarKey).toBe('RENDER_EXTERNAL_URL');
+      }
     }
   }
   expect(services[2].domains).toEqual(['testwarez2026.qualityquest.academy']);
